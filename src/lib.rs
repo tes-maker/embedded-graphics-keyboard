@@ -67,6 +67,7 @@
 //!             KeyEvent::Backspace => drop(text.pop()),
 //!             KeyEvent::Enter => { /* submit */ }
 //!             KeyEvent::Back => { /* cancel */ }
+//!             KeyEvent::CursorLeft | KeyEvent::CursorRight => { /* see with_field_navigation */ }
 //!         }
 //!     }
 //!     keyboard.release();

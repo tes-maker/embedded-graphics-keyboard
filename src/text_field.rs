@@ -17,7 +17,7 @@ pub struct CursorStyle<C> {
     pub color: C,
     /// Bar thickness in pixels.
     pub width: u32,
-    /// Gap in pixels between the end of the text and the cursor.
+    /// Gap in pixels between the character before the cursor and the cursor.
     pub gap: u32,
 }
 
@@ -34,7 +34,7 @@ pub struct TextFieldStyle<C, S> {
     pub title_gap: u32,
     /// Margin in pixels between the frame border and the text.
     pub padding: u32,
-    /// Cursor drawn after the text, or `None` for no cursor.
+    /// Cursor drawn in the text, or `None` for no cursor.
     pub cursor: Option<CursorStyle<C>>,
 }
 
@@ -100,14 +100,16 @@ const REFERENCE_TEXT: &str = "Ag";
 /// Like `embedded_graphics::text::Text`, it is a short-lived view built every frame
 /// from the current value.
 ///
-/// When the value is wider than the field, it is scrolled so that its end (where
-/// the cursor is) stays visible.
+/// The cursor is drawn at the end of the value, or at the position given to
+/// [`TextField::with_cursor_position`]. When the value is wider than the field,
+/// it is scrolled so that its end stays visible, unless that would hide the cursor.
 #[derive(Debug, Clone, Copy)]
 pub struct TextField<'a, C, S> {
     bounds: Rectangle,
     value: &'a str,
     title: Option<&'a str>,
     show_cursor: bool,
+    cursor_position: Option<usize>,
     style: &'a TextFieldStyle<C, S>,
 }
 
@@ -123,6 +125,7 @@ where
             value,
             title: None,
             show_cursor: true,
+            cursor_position: None,
             style,
         }
     }
@@ -137,6 +140,27 @@ where
     pub const fn with_cursor_visible(mut self, visible: bool) -> Self {
         self.show_cursor = visible;
         self
+    }
+
+    /// Draws the cursor before the byte at `index` of the value, instead of at its end.
+    ///
+    /// `index` is clamped to the length of the value and moved back to the start
+    /// of the character it falls in, so it is the index to give to
+    /// `String::insert` and `String::remove`.
+    pub const fn with_cursor_position(mut self, index: usize) -> Self {
+        self.cursor_position = Some(index);
+        self
+    }
+
+    /// Byte index of the cursor in the value, on a character boundary.
+    fn cursor_index(&self) -> usize {
+        let mut index = self
+            .cursor_position
+            .map_or(self.value.len(), |i| i.min(self.value.len()));
+        while !self.value.is_char_boundary(index) {
+            index -= 1;
+        }
+        index
     }
 
     /// Height taken by the title and its gap (`0` without title).
@@ -197,9 +221,13 @@ where
         let cursor = style.cursor.filter(|_| self.show_cursor);
         let cursor_w = cursor.map_or(0, |c| c.gap + c.width);
         let text_size = style.font.measure(self.value);
+        let cursor_x = style.font.measure(&self.value[..self.cursor_index()]).width;
 
-        // Scroll left when the text (plus cursor) overflows, keeping its end visible.
-        let overflow = (text_size.width + cursor_w).saturating_sub(content.size.width);
+        // Scroll left when the text (plus cursor) overflows, keeping its end
+        // visible, but never past the cursor.
+        let overflow = (text_size.width + cursor_w)
+            .saturating_sub(content.size.width)
+            .min(cursor_x);
         let text_left = content.top_left.x - overflow as i32;
         let center_y = content.center().y;
 
@@ -219,7 +247,7 @@ where
                 .height
                 .min(content.size.height);
             let origin = Point::new(
-                text_left + (text_size.width + cursor.gap) as i32,
+                text_left + (cursor_x + cursor.gap) as i32,
                 center_y - (height / 2) as i32,
             );
             Rectangle::new(origin, Size::new(cursor.width, height))
@@ -293,5 +321,52 @@ mod tests {
         let lit = (content.top_left.y..content.top_left.y + content.size.height as i32)
             .any(|y| display.get_pixel(Point::new(last_x, y)) == Some(BinaryColor::On));
         assert!(lit);
+    }
+
+    /// Columns of the content area with at least one lit pixel.
+    fn lit_columns(
+        field: &TextField<'_, BinaryColor, MonoTextStyle<'static, BinaryColor>>,
+    ) -> [bool; 60] {
+        let mut display = MockDisplay::new();
+        display.set_allow_overdraw(true);
+        field.draw(&mut display).unwrap();
+        let content = field.style.frame.content_area(field.frame_bounds());
+        let mut lit = [false; 60];
+        for (x, column) in lit.iter_mut().enumerate() {
+            *column = (content.top_left.y..content.top_left.y + content.size.height as i32)
+                .any(|y| display.get_pixel(Point::new(x as i32, y)) == Some(BinaryColor::On));
+        }
+        lit
+    }
+
+    #[test]
+    fn cursor_is_drawn_at_its_position() {
+        let style = style();
+        // Spaces draw nothing: only the cursor is lit. The text starts at
+        // x = 2 + 2 (border) + 3 (padding) = 7, one glyph is 6 px, the gap 1 px.
+        let field = TextField::new(BOUNDS, "   ", &style);
+        let lit = lit_columns(&field);
+        assert!(lit[7 + 18 + 1] && !lit[7 + 6 + 1]);
+
+        let lit = lit_columns(&field.with_cursor_position(1));
+        assert!(lit[7 + 6 + 1] && !lit[7 + 18 + 1]);
+
+        // Past the end: clamped to the end.
+        let lit = lit_columns(&field.with_cursor_position(99));
+        assert!(lit[7 + 18 + 1]);
+
+        // Inside a multi-byte character: moved back to its start.
+        let field = TextField::new(BOUNDS, " \u{e9}", &style).with_cursor_position(2);
+        assert_eq!(field.cursor_index(), 1);
+    }
+
+    #[test]
+    fn scrolling_keeps_the_cursor_visible() {
+        let style = style();
+        let field = TextField::new(BOUNDS, "a very long text that overflows", &style)
+            .with_cursor_position(0);
+        let lit = lit_columns(&field);
+        // No scroll: the cursor is right after the left padding.
+        assert!(lit[7 + 1]);
     }
 }

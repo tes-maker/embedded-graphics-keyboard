@@ -136,6 +136,11 @@ async fn main(_spawner: Spawner) {
         width: 2,
         gap: 2,
     });
+    // Blue border while the field has the focus, like the selected key.
+    let focused_style = TextFieldStyle {
+        frame: field_style.frame.with_border(Rgb666::CSS_DODGER_BLUE, 2),
+        ..field_style
+    };
     let field_height = field_style.height(true);
 
     let screen = display.bounding_box().offset(-(MARGIN as i32));
@@ -153,7 +158,11 @@ async fn main(_spawner: Spawner) {
         selected: idle.with_fill(Rgb666::CSS_DODGER_BLUE).with_font(dark_text),
         pressed: idle.with_fill(Rgb666::WHITE).with_font(dark_text),
     };
-    let mut keyboard = Keyboard::new(KeyboardConfig::new(keyboard_area, theme)).unwrap();
+    // Up from the first row moves the focus to the text field, where Left and
+    // Right move the cursor.
+    let mut keyboard =
+        Keyboard::new(KeyboardConfig::new(keyboard_area, theme).with_field_navigation(true))
+            .unwrap();
 
     let keys = keyboard.keys_bounds();
     let field_bounds = Rectangle::new(
@@ -163,6 +172,9 @@ async fn main(_spawner: Spawner) {
 
     // --- Event loop ---
     let mut text = heapless::String::<64>::new();
+    // Byte index of the cursor in `text`.
+    let mut cursor = 0;
+    let mut field_focused = false;
     let mut ticker = Ticker::every(POLL);
     let mut tick = 0u32;
     let mut field_dirty = true;
@@ -173,15 +185,39 @@ async fn main(_spawner: Spawner) {
                 Some(true) => {
                     if let Some(event) = keyboard.handle_button(button.nav) {
                         match event {
-                            // Ignored once the buffer is full.
-                            KeyEvent::Char(c) => drop(text.push(c)),
-                            KeyEvent::Backspace => drop(text.pop()),
-                            KeyEvent::Back => text.clear(),
+                            KeyEvent::Char(c) => {
+                                // Ignored once the buffer is full.
+                                if text.insert(cursor, c).is_ok() {
+                                    cursor += c.len_utf8();
+                                }
+                            }
+                            KeyEvent::Backspace => {
+                                if let Some(c) = text[..cursor].chars().next_back() {
+                                    cursor -= c.len_utf8();
+                                    text.remove(cursor);
+                                }
+                            }
+                            KeyEvent::Back => {
+                                text.clear();
+                                cursor = 0;
+                            }
                             KeyEvent::Enter => {
                                 info!("submitted: {}", text.as_str());
                                 text.clear();
+                                cursor = 0;
+                            }
+                            KeyEvent::CursorLeft => {
+                                cursor -=
+                                    text[..cursor].chars().next_back().map_or(0, char::len_utf8);
+                            }
+                            KeyEvent::CursorRight => {
+                                cursor += text[cursor..].chars().next().map_or(0, char::len_utf8);
                             }
                         }
+                        field_dirty = true;
+                    }
+                    if keyboard.is_field_focused() != field_focused {
+                        field_focused = keyboard.is_field_focused();
                         field_dirty = true;
                     }
                 }
@@ -196,8 +232,14 @@ async fn main(_spawner: Spawner) {
         }
         if field_dirty {
             let cursor_on = (tick / BLINK_TICKS).is_multiple_of(2);
-            TextField::new(field_bounds, &text, &field_style)
+            let style = if field_focused {
+                &focused_style
+            } else {
+                &field_style
+            };
+            TextField::new(field_bounds, &text, style)
                 .with_title("Message")
+                .with_cursor_position(cursor)
                 .with_cursor_visible(cursor_on)
                 .draw(&mut display)
                 .unwrap();

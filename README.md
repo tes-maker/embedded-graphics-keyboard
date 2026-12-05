@@ -103,6 +103,7 @@ fn run<D: DrawTarget<Color = Rgb565>>(display: &mut D) -> Result<(), D::Error> {
             KeyEvent::Backspace => drop(text.pop()),
             KeyEvent::Enter => { /* submit */ }
             KeyEvent::Back => { /* cancel */ }
+            KeyEvent::CursorLeft | KeyEvent::CursorRight => { /* see with_field_navigation */ }
         }
     }
     keyboard.release();

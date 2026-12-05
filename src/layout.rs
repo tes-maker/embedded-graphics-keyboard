@@ -41,7 +41,8 @@ pub enum KeyAction {
     Page(u8),
 }
 
-/// Event returned by the keyboard when a key is pressed.
+/// Event returned by the keyboard when a key is pressed, or when a navigation
+/// button moves the cursor of the focused text field.
 ///
 /// [`KeyAction::Shift`] and [`KeyAction::Page`] are handled by the keyboard
 /// itself and emit nothing; [`KeyAction::Space`] emits `Char(' ')`.
@@ -55,6 +56,12 @@ pub enum KeyEvent {
     Enter,
     /// Leaves the input (cancel / go back).
     Back,
+    /// Moves the text cursor one character to the left. Emitted by
+    /// [`NavButton::Left`](crate::NavButton::Left) while the text field has the focus.
+    CursorLeft,
+    /// Moves the text cursor one character to the right. Emitted by
+    /// [`NavButton::Right`](crate::NavButton::Right) while the text field has the focus.
+    CursorRight,
 }
 
 impl KeyAction {

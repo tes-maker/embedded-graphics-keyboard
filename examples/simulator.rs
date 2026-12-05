@@ -6,7 +6,9 @@
 //! ```
 //!
 //! Arrow keys move the selection, Enter presses the selected key, the mouse
-//! touches keys directly.
+//! touches keys directly. Up from the first row (or a click on the field)
+//! focuses the text field, where Left and Right move the cursor; Down or Enter
+//! go back to the keys.
 
 use embedded_graphics::{
     mono_font::{MonoTextStyle, ascii::FONT_10X20},
@@ -51,6 +53,7 @@ fn main() -> Result<(), core::convert::Infallible> {
         })
     };
     let editing = field_style(Rgb565::YELLOW);
+    let focused = field_style(Rgb565::CSS_DODGER_BLUE);
     let submitted = field_style(Rgb565::GREEN);
     let field_height = editing.height(true);
 
@@ -72,8 +75,9 @@ fn main() -> Result<(), core::convert::Infallible> {
             .with_font(black_text),
         pressed: idle.with_fill(Rgb565::WHITE).with_font(black_text),
     };
-    let mut keyboard = Keyboard::new(KeyboardConfig::new(keyboard_area, theme))
-        .expect("keyboard does not fit on this screen");
+    let mut keyboard =
+        Keyboard::new(KeyboardConfig::new(keyboard_area, theme).with_field_navigation(true))
+            .expect("keyboard does not fit on this screen");
 
     // ...and the text field is aligned on the keys.
     let keys = keyboard.keys_bounds();
@@ -83,6 +87,8 @@ fn main() -> Result<(), core::convert::Infallible> {
     );
 
     let mut text = String::new();
+    // Byte index of the cursor in `text`.
+    let mut cursor = 0;
     let mut done = false;
     let mut frame = 0u32;
     let mut window = Window::new("embedded-graphics-keyboard", &OutputSettings::default());
@@ -91,14 +97,18 @@ fn main() -> Result<(), core::convert::Infallible> {
     // and the filled field frame covers its previous content.
     display.clear(Rgb565::BLACK)?;
     'running: loop {
-        TextField::new(
-            field_bounds,
-            &text,
-            if done { &submitted } else { &editing },
-        )
-        .with_title("Message")
-        .with_cursor_visible(done || (frame / 15) % 2 == 0)
-        .draw(&mut display)?;
+        let style = if done {
+            &submitted
+        } else if keyboard.is_field_focused() {
+            &focused
+        } else {
+            &editing
+        };
+        TextField::new(field_bounds, &text, style)
+            .with_title("Message")
+            .with_cursor_position(cursor)
+            .with_cursor_visible(done || (frame / 15) % 2 == 0)
+            .draw(&mut display)?;
         keyboard.redraw(&mut display, Rgb565::BLACK)?;
         // The SDL window only exists after the first `update`.
         window.update(&display);
@@ -107,6 +117,13 @@ fn main() -> Result<(), core::convert::Infallible> {
         for event in window.events() {
             let key_event = match event {
                 SimulatorEvent::Quit => break 'running,
+                SimulatorEvent::MouseButtonDown {
+                    mouse_btn: MouseButton::Left,
+                    point,
+                } if field_bounds.contains(point) => {
+                    keyboard.set_field_focused(true);
+                    None
+                }
                 SimulatorEvent::MouseButtonDown {
                     mouse_btn: MouseButton::Left,
                     point,
@@ -130,10 +147,27 @@ fn main() -> Result<(), core::convert::Infallible> {
 
             let Some(key_event) = key_event else { continue };
             match key_event {
-                KeyEvent::Char(c) => text.push(c),
-                KeyEvent::Backspace => drop(text.pop()),
-                KeyEvent::Back => text.clear(),
+                KeyEvent::Char(c) => {
+                    text.insert(cursor, c);
+                    cursor += c.len_utf8();
+                }
+                KeyEvent::Backspace => {
+                    if let Some(c) = text[..cursor].chars().next_back() {
+                        cursor -= c.len_utf8();
+                        text.remove(cursor);
+                    }
+                }
+                KeyEvent::Back => {
+                    text.clear();
+                    cursor = 0;
+                }
                 KeyEvent::Enter => {}
+                KeyEvent::CursorLeft => {
+                    cursor -= text[..cursor].chars().next_back().map_or(0, char::len_utf8);
+                }
+                KeyEvent::CursorRight => {
+                    cursor += text[cursor..].chars().next().map_or(0, char::len_utf8);
+                }
             }
             done = key_event == KeyEvent::Enter;
         }
