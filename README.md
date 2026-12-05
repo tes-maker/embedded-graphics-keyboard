@@ -4,7 +4,7 @@
 [`embedded-graphics`](https://crates.io/crates/embedded-graphics), driven by
 navigation buttons and/or a touch screen.
 
-![QWERTY keyboard](assets/qwerty.png)
+![QWERTY keyboard](https://raw.githubusercontent.com/tes-maker/embedded-graphics-keyboard/main/assets/qwerty.png)
 
 ## Features
 
@@ -32,11 +32,11 @@ navigation buttons and/or a touch screen.
 
 | Digits & symbols | Caps lock, light theme |
 |---|---|
-| ![](assets/symbols.png) | ![](assets/caps_lock_light.png) |
+| ![](https://raw.githubusercontent.com/tes-maker/embedded-graphics-keyboard/main/assets/symbols.png) | ![](https://raw.githubusercontent.com/tes-maker/embedded-graphics-keyboard/main/assets/caps_lock_light.png) |
 
 | 800x480, framed keyboard, outlined keys | 320x240 |
 |---|---|
-| ![](assets/framed_800x480.png) | ![](assets/small_320x240.png) |
+| ![](https://raw.githubusercontent.com/tes-maker/embedded-graphics-keyboard/main/assets/framed_800x480.png) | ![](https://raw.githubusercontent.com/tes-maker/embedded-graphics-keyboard/main/assets/small_320x240.png) |
 
 ## Usage
 

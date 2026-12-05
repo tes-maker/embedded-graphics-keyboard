@@ -36,6 +36,13 @@ the project adheres to [Semantic Versioning](https://semver.org/).
 - Switching to a page with fewer rows no longer moves the selection from a
   letter row to the action row.
 
+## [0.1.2]
+
+### Fixed
+
+- docs.rs build: `doc_auto_cfg` was removed from nightly rustdoc, use `doc_cfg`.
+- README images use absolute URLs, so they show on crates.io and docs.rs.
+
 ## [0.1.0]
 
 ### Added

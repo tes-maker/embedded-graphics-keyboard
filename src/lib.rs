@@ -1,6 +1,6 @@
 #![no_std]
 #![warn(missing_docs)]
-#![cfg_attr(docsrs, feature(doc_auto_cfg))]
+#![cfg_attr(docsrs, feature(doc_cfg))]
 //! `no_std` on-screen keyboard and text field widgets for `embedded-graphics`,
 //! driven by navigation buttons and/or a touch screen.
 //!
