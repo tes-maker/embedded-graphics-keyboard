@@ -111,7 +111,7 @@ dependencies = [
 
 [[package]]
 name = "embedded-graphics-keyboard"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "embedded-graphics",
  "embedded-graphics-glyphix",
