@@ -472,3 +472,35 @@ fn set_config_keeps_state_or_fails_atomically() {
     kb.set_config(config(KEYPAD)).unwrap();
     assert_eq!(kb.page(), 0);
 }
+
+#[test]
+fn set_config_while_a_key_is_held_does_not_panic() {
+    let mut kb = keyboard(Layout::QWERTY);
+    let mut screen = Screen::new();
+    // Hold 'p' (row 0, column 9), which does not exist on the keypad.
+    for _ in 0..9 {
+        kb.handle_button(NavButton::Right);
+    }
+    kb.handle_button(NavButton::Validate);
+    kb.redraw(&mut screen, BinaryColor::Off).unwrap();
+
+    kb.set_config(config(KEYPAD)).unwrap();
+    kb.redraw(&mut screen, BinaryColor::Off).unwrap();
+    kb.release();
+    kb.redraw(&mut screen, BinaryColor::Off).unwrap();
+}
+
+#[test]
+fn huge_spacing_is_rejected_without_overflow() {
+    let config = config(Layout::QWERTY).with_spacing(u32::MAX);
+    assert!(matches!(
+        Keyboard::new(config),
+        Err(ConfigError::LabelTooLarge { .. })
+    ));
+}
+
+#[test]
+#[should_panic(expected = "ASCII")]
+fn chars_rejects_non_ascii_bytes() {
+    let _ = KeyAction::chars(&[b'a', 0xE9]);
+}

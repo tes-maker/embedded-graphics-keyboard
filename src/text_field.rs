@@ -11,7 +11,14 @@ use embedded_graphics::{
 use crate::style::{FontStyle, FrameStyle};
 
 /// Text cursor appearance.
+///
+/// ```
+/// # use embedded_graphics::{pixelcolor::Rgb565, prelude::*};
+/// # use embedded_graphics_keyboard::CursorStyle;
+/// let cursor = CursorStyle::new(Rgb565::YELLOW).with_width(2).with_gap(2);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct CursorStyle<C> {
     /// Bar color.
     pub color: C,
@@ -21,8 +28,35 @@ pub struct CursorStyle<C> {
     pub gap: u32,
 }
 
+impl<C: PixelColor> CursorStyle<C> {
+    /// Creates a 1 px wide cursor of `color`, 1 px after the previous character.
+    #[must_use]
+    pub const fn new(color: C) -> Self {
+        Self {
+            color,
+            width: 1,
+            gap: 1,
+        }
+    }
+
+    /// Sets the bar thickness.
+    #[must_use]
+    pub const fn with_width(mut self, width: u32) -> Self {
+        self.width = width;
+        self
+    }
+
+    /// Sets the gap between the character before the cursor and the cursor.
+    #[must_use]
+    pub const fn with_gap(mut self, gap: u32) -> Self {
+        self.gap = gap;
+        self
+    }
+}
+
 /// Appearance of a [`TextField`].
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TextFieldStyle<C, S> {
     /// Frame around the value.
     pub frame: FrameStyle<C>,
@@ -40,6 +74,7 @@ pub struct TextFieldStyle<C, S> {
 
 impl<C: PixelColor, S> TextFieldStyle<C, S> {
     /// Creates a style with an invisible frame, `title_gap = 4`, `padding = 8` and no cursor.
+    #[must_use]
     pub const fn new(font: S, title_font: S) -> Self {
         Self {
             frame: FrameStyle::new(),
@@ -52,24 +87,28 @@ impl<C: PixelColor, S> TextFieldStyle<C, S> {
     }
 
     /// Sets the frame style.
+    #[must_use]
     pub const fn with_frame(mut self, frame: FrameStyle<C>) -> Self {
         self.frame = frame;
         self
     }
 
     /// Sets the gap between the title and the frame.
+    #[must_use]
     pub const fn with_title_gap(mut self, gap: u32) -> Self {
         self.title_gap = gap;
         self
     }
 
-    /// Sets the horizontal text padding inside the frame.
+    /// Sets the margin between the frame border and the text.
+    #[must_use]
     pub const fn with_padding(mut self, padding: u32) -> Self {
         self.padding = padding;
         self
     }
 
     /// Sets the cursor style.
+    #[must_use]
     pub const fn with_cursor(mut self, cursor: CursorStyle<C>) -> Self {
         self.cursor = Some(cursor);
         self
@@ -81,14 +120,20 @@ impl<C: PixelColor, S: FontStyle<C>> TextFieldStyle<C, S> {
     /// below it, and the title if `with_title` is `true`.
     ///
     /// Use it to size the `bounds` of a [`TextField`].
+    #[must_use]
     pub fn height(&self, with_title: bool) -> u32 {
         let title = if with_title {
-            self.title_font.measure(REFERENCE_TEXT).height + self.title_gap
+            (self.title_font.measure(REFERENCE_TEXT).height).saturating_add(self.title_gap)
         } else {
             0
         };
-        let border = self.frame.effective_border_width();
-        title + self.font.measure(REFERENCE_TEXT).height + 2 * (self.padding + border)
+        let margins = self
+            .padding
+            .saturating_add(self.frame.effective_border_width())
+            .saturating_mul(2);
+        title
+            .saturating_add(self.font.measure(REFERENCE_TEXT).height)
+            .saturating_add(margins)
     }
 }
 
@@ -103,6 +148,10 @@ const REFERENCE_TEXT: &str = "Ag";
 /// The cursor is drawn at the end of the value, or at the position given to
 /// [`TextField::with_cursor_position`]. When the value is wider than the field,
 /// it is scrolled so that its end stays visible, unless that would hide the cursor.
+/// The field keeps no state, so the scroll only depends on the value and the
+/// cursor: moving the cursor left in a long value keeps it on the left edge.
+///
+/// Nothing is drawn outside `bounds`: a title or value too long is cut.
 #[derive(Debug, Clone, Copy)]
 pub struct TextField<'a, C, S> {
     bounds: Rectangle,
@@ -119,6 +168,7 @@ where
     S: FontStyle<C>,
 {
     /// Creates a field occupying `bounds` (title included) showing `value`.
+    #[must_use]
     pub const fn new(bounds: Rectangle, value: &'a str, style: &'a TextFieldStyle<C, S>) -> Self {
         Self {
             bounds,
@@ -131,12 +181,14 @@ where
     }
 
     /// Displays `title` above the frame.
+    #[must_use]
     pub const fn with_title(mut self, title: &'a str) -> Self {
         self.title = Some(title);
         self
     }
 
     /// Shows or hides the cursor (e.g. to make it blink).
+    #[must_use]
     pub const fn with_cursor_visible(mut self, visible: bool) -> Self {
         self.show_cursor = visible;
         self
@@ -147,6 +199,7 @@ where
     /// `index` is clamped to the length of the value and moved back to the start
     /// of the character it falls in, so it is the index to give to
     /// `String::insert` and `String::remove`.
+    #[must_use]
     pub const fn with_cursor_position(mut self, index: usize) -> Self {
         self.cursor_position = Some(index);
         self
@@ -166,11 +219,12 @@ where
     /// Height taken by the title and its gap (`0` without title).
     fn title_height(&self) -> u32 {
         self.title.map_or(0, |title| {
-            self.style.title_font.measure(title).height + self.style.title_gap
+            (self.style.title_font.measure(title).height).saturating_add(self.style.title_gap)
         })
     }
 
     /// Bounds of the frame, i.e. the field minus the title area.
+    #[must_use]
     pub fn frame_bounds(&self) -> Rectangle {
         let title_h = self.title_height().min(self.bounds.size.height);
         Rectangle::new(
@@ -199,7 +253,7 @@ where
 
         if let Some(title) = self.title {
             style.title_font.draw_anchored(
-                target,
+                &mut target.clipped(&self.bounds),
                 title,
                 self.bounds.top_left,
                 AnchorPoint::TopLeft,
@@ -213,19 +267,22 @@ where
         let content = Rectangle::new(
             content.top_left + Point::new(style.padding as i32, 0),
             Size::new(
-                content.size.width.saturating_sub(2 * style.padding),
+                content
+                    .size
+                    .width
+                    .saturating_sub(style.padding.saturating_mul(2)),
                 content.size.height,
             ),
         );
 
         let cursor = style.cursor.filter(|_| self.show_cursor);
-        let cursor_w = cursor.map_or(0, |c| c.gap + c.width);
+        let cursor_w = cursor.map_or(0, |c| c.gap.saturating_add(c.width));
         let text_size = style.font.measure(self.value);
         let cursor_x = style.font.measure(&self.value[..self.cursor_index()]).width;
 
         // Scroll left when the text (plus cursor) overflows, keeping its end
         // visible, but never past the cursor.
-        let overflow = (text_size.width + cursor_w)
+        let overflow = (text_size.width.saturating_add(cursor_w))
             .saturating_sub(content.size.width)
             .min(cursor_x);
         let text_left = content.top_left.x - overflow as i32;
@@ -247,7 +304,7 @@ where
                 .height
                 .min(content.size.height);
             let origin = Point::new(
-                text_left + (cursor_x + cursor.gap) as i32,
+                text_left + cursor_x.saturating_add(cursor.gap) as i32,
                 center_y - (height / 2) as i32,
             );
             Rectangle::new(origin, Size::new(cursor.width, height))
@@ -275,11 +332,7 @@ mod tests {
         TextFieldStyle::new(font, font)
             .with_frame(FrameStyle::new().with_border(BinaryColor::On, 2))
             .with_padding(3)
-            .with_cursor(CursorStyle {
-                color: BinaryColor::On,
-                width: 1,
-                gap: 1,
-            })
+            .with_cursor(CursorStyle::new(BinaryColor::On))
     }
 
     #[test]
@@ -321,6 +374,24 @@ mod tests {
         let lit = (content.top_left.y..content.top_left.y + content.size.height as i32)
             .any(|y| display.get_pixel(Point::new(last_x, y)) == Some(BinaryColor::On));
         assert!(lit);
+    }
+
+    #[test]
+    fn long_title_is_clipped_to_the_bounds() {
+        let style = style();
+        let field =
+            TextField::new(BOUNDS, "", &style).with_title("a title much wider than the field");
+
+        let mut display = MockDisplay::new();
+        display.set_allow_overdraw(true);
+        field.draw(&mut display).unwrap();
+        assert!(BOUNDS.contains(display.affected_area().bottom_right().unwrap()));
+    }
+
+    #[test]
+    fn huge_padding_does_not_overflow() {
+        let style = style().with_padding(u32::MAX);
+        assert_eq!(style.height(true), u32::MAX);
     }
 
     /// Columns of the content area with at least one lit pixel.

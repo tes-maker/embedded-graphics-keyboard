@@ -46,11 +46,7 @@ fn main() -> Result<(), core::convert::Infallible> {
                 .with_border(accent, 2)
                 .with_corner_radius(8),
         )
-        .with_cursor(CursorStyle {
-            color: accent,
-            width: 2,
-            gap: 2,
-        })
+        .with_cursor(CursorStyle::new(accent).with_width(2).with_gap(2))
     };
     let editing = field_style(Rgb565::YELLOW);
     let focused = field_style(Rgb565::CSS_DODGER_BLUE);
@@ -161,13 +157,14 @@ fn main() -> Result<(), core::convert::Infallible> {
                     text.clear();
                     cursor = 0;
                 }
-                KeyEvent::Enter => {}
                 KeyEvent::CursorLeft => {
                     cursor -= text[..cursor].chars().next_back().map_or(0, char::len_utf8);
                 }
                 KeyEvent::CursorRight => {
                     cursor += text[cursor..].chars().next().map_or(0, char::len_utf8);
                 }
+                // Enter is handled below; `KeyEvent` is `#[non_exhaustive]`.
+                _ => {}
             }
             done = key_event == KeyEvent::Enter;
         }

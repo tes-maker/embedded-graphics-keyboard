@@ -22,6 +22,10 @@ pub trait FontStyle<C: PixelColor> {
     fn measure(&self, text: &str) -> Size;
 
     /// Draws `text` so that its `anchor` point lands on `position`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of `target`.
     fn draw_anchored<D: DrawTarget<Color = C>>(
         &self,
         target: &mut D,
@@ -31,6 +35,10 @@ pub trait FontStyle<C: PixelColor> {
     ) -> Result<(), D::Error>;
 
     /// Draws `text` centered on `center`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of `target`.
     fn draw_centered<D: DrawTarget<Color = C>>(
         &self,
         target: &mut D,
@@ -95,6 +103,7 @@ impl<C: PixelColor> FontStyle<C> for embedded_graphics_glyphix::GlyphixStyle<'_,
 ///     .with_corner_radius(6);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct FrameStyle<C> {
     /// Background color, or `None` for a transparent frame.
     pub fill_color: Option<C>,
@@ -108,6 +117,7 @@ pub struct FrameStyle<C> {
 
 impl<C: PixelColor> FrameStyle<C> {
     /// Creates an invisible frame (no fill, no border, square corners).
+    #[must_use]
     pub const fn new() -> Self {
         Self {
             fill_color: None,
@@ -118,12 +128,14 @@ impl<C: PixelColor> FrameStyle<C> {
     }
 
     /// Sets the background color.
+    #[must_use]
     pub const fn with_fill(mut self, color: C) -> Self {
         self.fill_color = Some(color);
         self
     }
 
     /// Sets the border color and thickness.
+    #[must_use]
     pub const fn with_border(mut self, color: C, width: u32) -> Self {
         self.border_color = Some(color);
         self.border_width = width;
@@ -131,12 +143,14 @@ impl<C: PixelColor> FrameStyle<C> {
     }
 
     /// Sets the corner radius.
+    #[must_use]
     pub const fn with_corner_radius(mut self, radius: u32) -> Self {
         self.corner_radius = radius;
         self
     }
 
     /// Width actually taken by the border (`0` when there is no border).
+    #[must_use]
     pub const fn effective_border_width(&self) -> u32 {
         if self.border_color.is_some() {
             self.border_width
@@ -146,6 +160,7 @@ impl<C: PixelColor> FrameStyle<C> {
     }
 
     /// Returns `bounds` shrunk by the border width: the area left for content.
+    #[must_use]
     pub fn content_area(&self, bounds: Rectangle) -> Rectangle {
         bounds.offset(-(self.effective_border_width() as i32))
     }
@@ -162,6 +177,10 @@ impl<C: PixelColor> FrameStyle<C> {
     }
 
     /// Draws the frame into `bounds`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of `target`.
     pub fn draw<D: DrawTarget<Color = C>>(
         &self,
         target: &mut D,
@@ -196,6 +215,7 @@ pub struct KeyStyle<C, S> {
 
 impl<C: PixelColor, S> KeyStyle<C, S> {
     /// Creates a style with `font` and an invisible frame.
+    #[must_use]
     pub const fn new(font: S) -> Self {
         Self {
             frame: FrameStyle::new(),
@@ -204,31 +224,36 @@ impl<C: PixelColor, S> KeyStyle<C, S> {
     }
 
     /// Sets the font.
+    #[must_use]
     pub fn with_font(mut self, font: S) -> Self {
         self.font = font;
         self
     }
 
     /// Sets the frame.
-    pub fn with_frame(mut self, frame: FrameStyle<C>) -> Self {
+    #[must_use]
+    pub const fn with_frame(mut self, frame: FrameStyle<C>) -> Self {
         self.frame = frame;
         self
     }
 
     /// Sets the background color.
-    pub fn with_fill(mut self, color: C) -> Self {
+    #[must_use]
+    pub const fn with_fill(mut self, color: C) -> Self {
         self.frame = self.frame.with_fill(color);
         self
     }
 
     /// Sets the border color and thickness.
-    pub fn with_border(mut self, color: C, width: u32) -> Self {
+    #[must_use]
+    pub const fn with_border(mut self, color: C, width: u32) -> Self {
         self.frame = self.frame.with_border(color, width);
         self
     }
 
     /// Sets the corner radius.
-    pub fn with_corner_radius(mut self, radius: u32) -> Self {
+    #[must_use]
+    pub const fn with_corner_radius(mut self, radius: u32) -> Self {
         self.frame = self.frame.with_corner_radius(radius);
         self
     }

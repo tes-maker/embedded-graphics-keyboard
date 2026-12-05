@@ -42,12 +42,16 @@ impl Grid {
             .unwrap_or(0)
             .max(1) as u32;
 
-        let inner_w = area.size.width.saturating_sub(spacing * (columns - 1));
-        let inner_h = area.size.height.saturating_sub(spacing * (rows - 1));
-        let key_size = Size::new(inner_w / columns, inner_h / rows);
+        let gaps_w = spacing.saturating_mul(columns - 1);
+        let gaps_h = spacing.saturating_mul(rows - 1);
+        let key_size = Size::new(
+            area.size.width.saturating_sub(gaps_w) / columns,
+            area.size.height.saturating_sub(gaps_h) / rows,
+        );
 
-        let width = key_size.width * columns + spacing * (columns - 1);
-        let height = key_size.height * rows + spacing * (rows - 1);
+        // Never larger than `area`, so these cannot overflow.
+        let width = key_size.width * columns + gaps_w.min(area.size.width);
+        let height = key_size.height * rows + gaps_h.min(area.size.height);
         let origin = area.top_left
             + Point::new(
                 (area.size.width.saturating_sub(width) / 2) as i32,
@@ -79,30 +83,33 @@ impl Grid {
         } else {
             row as u32
         };
-        let y = self.origin.y + (grid_row * (self.key_size.height + self.spacing)) as i32;
+        let pitch = self.key_size.height.saturating_add(self.spacing);
+        let y = self.origin.y + grid_row.saturating_mul(pitch) as i32;
 
         if is_action_row {
             // Edges come from cumulative weights so rounding never leaves a gap.
             let keys = page.rows[row];
             let total: u32 = keys.iter().map(|k| k.weight()).sum();
-            let available = self
-                .width
-                .saturating_sub(self.spacing * (keys.len() as u32 - 1));
+            let gaps = self.spacing.saturating_mul(keys.len() as u32 - 1);
+            let available = self.width.saturating_sub(gaps);
             let edge = |c: usize| {
                 let weight: u32 = keys[..c].iter().map(|k| k.weight()).sum();
-                available * weight / total
+                // u64: `available * weight` may not fit in u32; the result does.
+                (u64::from(available) * u64::from(weight) / u64::from(total)) as u32
             };
             let (start, end) = (edge(col), edge(col + 1));
-            let x = self.origin.x + (start + col as u32 * self.spacing) as i32;
+            let x = self.origin.x
+                + start.saturating_add((col as u32).saturating_mul(self.spacing)) as i32;
             Rectangle::new(
                 Point::new(x, y),
                 Size::new(end - start, self.key_size.height),
             )
         } else {
-            let step = self.key_size.width + self.spacing;
+            let step = self.key_size.width.saturating_add(self.spacing);
             let count = page.rows[row].len() as u32;
-            let row_w = (step * count).saturating_sub(self.spacing);
-            let offset = self.width.saturating_sub(row_w) / 2 + col as u32 * step;
+            let row_w = step.saturating_mul(count).saturating_sub(self.spacing);
+            let offset = (self.width.saturating_sub(row_w) / 2)
+                .saturating_add((col as u32).saturating_mul(step));
             Rectangle::new(Point::new(self.origin.x + offset as i32, y), self.key_size)
         }
     }

@@ -104,6 +104,7 @@ fn run<D: DrawTarget<Color = Rgb565>>(display: &mut D) -> Result<(), D::Error> {
             KeyEvent::Enter => { /* submit */ }
             KeyEvent::Back => { /* cancel */ }
             KeyEvent::CursorLeft | KeyEvent::CursorRight => { /* see with_field_navigation */ }
+            _ => {} // `KeyEvent` is `#[non_exhaustive]`.
         }
     }
     keyboard.release();

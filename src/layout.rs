@@ -47,6 +47,7 @@ pub enum KeyAction {
 /// [`KeyAction::Shift`] and [`KeyAction::Page`] are handled by the keyboard
 /// itself and emit nothing; [`KeyAction::Space`] emits `Char(' ')`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum KeyEvent {
     /// A character to insert, already upper-cased if Shift was active.
     Char(char),
@@ -66,6 +67,7 @@ pub enum KeyEvent {
 
 impl KeyAction {
     /// Relative width of the key when placed in the action row.
+    #[must_use]
     pub const fn weight(self) -> u32 {
         match self {
             Self::Space => 4,
@@ -74,10 +76,20 @@ impl KeyAction {
     }
 
     /// Builds a row of [`KeyAction::Char`] keys from ASCII bytes, in a `const` context.
+    ///
+    /// # Panics
+    ///
+    /// If a byte is not ASCII (at compile time when used in a `const`): build
+    /// the row by hand with [`KeyAction::Char`] for other characters.
+    #[must_use]
     pub const fn chars<const N: usize>(letters: &[u8; N]) -> [KeyAction; N] {
         let mut keys = [KeyAction::Space; N];
         let mut i = 0;
         while i < N {
+            assert!(
+                letters[i].is_ascii(),
+                "KeyAction::chars takes ASCII bytes only"
+            );
             keys[i] = KeyAction::Char(letters[i] as char);
             i += 1;
         }
@@ -96,6 +108,7 @@ pub struct Page {
 
 impl Page {
     /// Creates a page.
+    #[must_use]
     pub const fn new(label: &'static str, rows: &'static [&'static [KeyAction]]) -> Self {
         Self { label, rows }
     }
@@ -110,6 +123,7 @@ pub struct Layout {
 
 impl Layout {
     /// Creates a layout.
+    #[must_use]
     pub const fn new(pages: &'static [Page]) -> Self {
         Self { pages }
     }
@@ -162,7 +176,13 @@ const SYMBOLS_PAGE: Page = Page::new(
 ///
 /// To show icons instead of text, use a font with icon glyphs in the
 /// [`KeyboardTheme`](crate::KeyboardTheme) and put those glyphs here.
+///
+/// ```
+/// # use embedded_graphics_keyboard::Labels;
+/// const FRENCH: Labels = Labels::DEFAULT.with_space("ESPACE").with_back("RETOUR");
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Labels {
     /// Shift key, off or active for one character.
     pub shift: &'static str,
@@ -188,6 +208,48 @@ impl Labels {
         enter: "OK",
         back: "BACK",
     };
+
+    /// Sets the label of the Shift key, off or active for one character.
+    #[must_use]
+    pub const fn with_shift(mut self, label: &'static str) -> Self {
+        self.shift = label;
+        self
+    }
+
+    /// Sets the label of the Shift key while caps lock is on.
+    #[must_use]
+    pub const fn with_caps_lock(mut self, label: &'static str) -> Self {
+        self.caps_lock = label;
+        self
+    }
+
+    /// Sets the label of the Backspace key.
+    #[must_use]
+    pub const fn with_backspace(mut self, label: &'static str) -> Self {
+        self.backspace = label;
+        self
+    }
+
+    /// Sets the label of the space bar.
+    #[must_use]
+    pub const fn with_space(mut self, label: &'static str) -> Self {
+        self.space = label;
+        self
+    }
+
+    /// Sets the label of the Enter key.
+    #[must_use]
+    pub const fn with_enter(mut self, label: &'static str) -> Self {
+        self.enter = label;
+        self
+    }
+
+    /// Sets the label of the Back key.
+    #[must_use]
+    pub const fn with_back(mut self, label: &'static str) -> Self {
+        self.back = label;
+        self
+    }
 }
 
 impl Default for Labels {

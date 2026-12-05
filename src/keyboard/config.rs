@@ -13,6 +13,7 @@ use crate::{
 ///
 /// `S` is the font type, see [`FontStyle`].
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct KeyboardConfig<C, S> {
     /// Area allocated to the keyboard.
     pub bounds: Rectangle,
@@ -41,6 +42,7 @@ impl<C: PixelColor, S> KeyboardConfig<C, S> {
     /// Creates a configuration with the QWERTY layout, default labels,
     /// `spacing = 4`, `padding = 0`, `key_padding = 2` and no frame: the keys
     /// then span the whole width of `bounds`.
+    #[must_use]
     pub const fn new(bounds: Rectangle, theme: KeyboardTheme<C, S>) -> Self {
         Self {
             bounds,
@@ -56,36 +58,42 @@ impl<C: PixelColor, S> KeyboardConfig<C, S> {
     }
 
     /// Sets the layout.
+    #[must_use]
     pub const fn with_layout(mut self, layout: Layout) -> Self {
         self.layout = layout;
         self
     }
 
     /// Sets the labels of the control keys.
+    #[must_use]
     pub const fn with_labels(mut self, labels: Labels) -> Self {
         self.labels = labels;
         self
     }
 
     /// Sets the gap between keys.
+    #[must_use]
     pub const fn with_spacing(mut self, spacing: u32) -> Self {
         self.spacing = spacing;
         self
     }
 
     /// Sets the margin between the frame (or the bounds) and the keys.
+    #[must_use]
     pub const fn with_padding(mut self, padding: u32) -> Self {
         self.padding = padding;
         self
     }
 
     /// Sets the minimum margin around key labels.
+    #[must_use]
     pub const fn with_key_padding(mut self, key_padding: u32) -> Self {
         self.key_padding = key_padding;
         self
     }
 
     /// Sets the frame drawn behind the keys.
+    #[must_use]
     pub const fn with_frame(mut self, frame: FrameStyle<C>) -> Self {
         self.frame = frame;
         self
@@ -93,6 +101,7 @@ impl<C: PixelColor, S> KeyboardConfig<C, S> {
 
     /// Enables or disables moving the focus to the text field with
     /// [`NavButton::Up`](super::NavButton::Up) from the first row.
+    #[must_use]
     pub const fn with_field_navigation(mut self, enabled: bool) -> Self {
         self.field_navigation = enabled;
         self

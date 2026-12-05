@@ -18,6 +18,16 @@ the project adheres to [Semantic Versioning](https://semver.org/).
 - An active Shift key uses the `selected` font, like its background.
 - `ConfigError::LabelTooLarge` gives the label size and the largest size that
   fits: `LabelTooLarge { position, size, max }`, and its message shows both.
+- `KeyEvent`, `KeyboardConfig`, `TextFieldStyle`, `FrameStyle`, `CursorStyle`
+  and `Labels` are `#[non_exhaustive]`, so that later additions are not breaking:
+  match `KeyEvent` with a `_` arm, and build the structs with `new` and the
+  `with_*` methods.
+- `KeyAction::chars` panics on non-ASCII bytes instead of reading them as Latin-1.
+- `KeyStyle::with_frame`, `with_fill`, `with_border` and `with_corner_radius`
+  are `const`.
+- Builders and getters are `#[must_use]`.
+- `TextFieldStyle::with_padding` is documented as the margin on every side,
+  which it always was.
 
 ### Removed
 
@@ -38,12 +48,20 @@ the project adheres to [Semantic Versioning](https://semver.org/).
 - `Keyboard::redraw`: draws only the keys whose look changed since the previous
   call (typically 2 keys instead of the whole keyboard), and `Keyboard::invalidate`
   to force a full redraw. `draw` still draws everything.
-- `examples/stm32f767zi`: NUCLEO-F767ZI + ILI9488 (`mipidsi`, Embassy) example.
+- `CursorStyle::new`, `CursorStyle::with_width` and `CursorStyle::with_gap`.
+- `Labels::with_shift`, `with_caps_lock`, `with_backspace`, `with_space`,
+  `with_enter` and `with_back`.
+- `TextFieldStyle` implements `PartialEq` and `Eq`.
 
 ### Fixed
 
 - Switching to a page with fewer rows no longer moves the selection from a
   letter row to the action row.
+- `Keyboard::set_config` while a key is held no longer makes the next
+  `redraw` panic when that key does not exist in the new layout.
+- No arithmetic overflow (panic in debug builds) with very large spacing,
+  padding or cursor sizes.
+- A `TextField` title wider than the field is clipped to its bounds.
 
 ## [0.1.2]
 

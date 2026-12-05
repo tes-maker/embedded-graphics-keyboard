@@ -114,11 +114,7 @@ fn field(
             .with_border(accent, 2)
             .with_corner_radius(radius),
     )
-    .with_cursor(CursorStyle {
-        color: accent,
-        width: 2,
-        gap: 2,
-    })
+    .with_cursor(CursorStyle::new(accent).with_width(2).with_gap(2))
 }
 
 /// Filled keys: the selected and pressed keys change background and text color.

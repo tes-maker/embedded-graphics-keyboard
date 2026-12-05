@@ -115,6 +115,12 @@ where
 {
     /// Creates a keyboard, checking that the layout is valid and that every label
     /// fits inside its key with the font of every state.
+    ///
+    /// # Errors
+    ///
+    /// - [`ConfigError::EmptyLayout`] if the layout, a page or a row is empty.
+    /// - [`ConfigError::InvalidPage`] if a [`KeyAction::Page`] key points past the last page.
+    /// - [`ConfigError::LabelTooLarge`] if a label does not fit inside its key.
     pub fn new(config: KeyboardConfig<C, S>) -> Result<Self, ConfigError> {
         let grid = config.validate()?;
         Ok(Self {
@@ -131,14 +137,20 @@ where
 
     /// Replaces the configuration (bounds, layout, theme…).
     ///
-    /// On success the input state is kept, unless the current page no longer
-    /// exists, and the next [`Keyboard::redraw`] draws everything; on error
-    /// nothing changes.
+    /// On success the input state is kept (except the pressed key, released),
+    /// unless the current page no longer exists, and the next
+    /// [`Keyboard::redraw`] draws everything; on error nothing changes.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`Keyboard::new`].
     pub fn set_config(&mut self, config: KeyboardConfig<C, S>) -> Result<(), ConfigError> {
         self.grid = config.validate()?;
         let on_action_row = self.on_action_row();
         self.config = config;
         self.drawn = None;
+        // The held key may not exist in the new layout.
+        self.pressed = None;
         self.field_focused &= self.config.field_navigation;
         if self.page >= self.config.layout.pages.len() {
             self.reset();
@@ -157,16 +169,19 @@ impl<C, S> Keyboard<C, S> {
     }
 
     /// Current configuration.
+    #[must_use]
     pub const fn config(&self) -> &KeyboardConfig<C, S> {
         &self.config
     }
 
     /// Index of the page currently shown.
+    #[must_use]
     pub const fn page(&self) -> usize {
         self.page
     }
 
     /// State of the Shift key.
+    #[must_use]
     pub const fn shift_state(&self) -> ShiftState {
         self.shift
     }
@@ -185,6 +200,7 @@ impl<C, S> Keyboard<C, S> {
     /// The field gets it with [`NavButton::Up`] from the first row, when
     /// [`KeyboardConfig::field_navigation`] is enabled; no key is shown
     /// selected meanwhile. Use it to highlight the field.
+    #[must_use]
     pub const fn is_field_focused(&self) -> bool {
         self.field_focused
     }
@@ -203,6 +219,7 @@ impl<C, S> Keyboard<C, S> {
     }
 
     /// The key under the navigation cursor.
+    #[must_use]
     pub fn selected_key(&self) -> Key {
         self.key(self.selected.0, self.selected.1)
     }
@@ -219,6 +236,7 @@ impl<C, S> Keyboard<C, S> {
     ///
     /// It can be a few pixels smaller than the configured area, since every key
     /// has the same integer size: use it to align other widgets with the keys.
+    #[must_use]
     pub fn keys_bounds(&self) -> Rectangle {
         self.grid.bounds()
     }
@@ -281,6 +299,10 @@ impl<C, S> Keyboard<C, S> {
     }
 
     /// Releases the pressed key (button or touch released).
+    ///
+    /// Events are emitted on press only: the keyboard has no clock, so key
+    /// repeat (e.g. holding Backspace) is up to the application, which can call
+    /// [`Keyboard::handle_button`] again while the button is held.
     pub fn release(&mut self) {
         self.pressed = None;
     }

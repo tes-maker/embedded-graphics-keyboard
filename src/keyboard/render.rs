@@ -94,6 +94,10 @@ where
     /// before being drawn again (or with the fill of the
     /// [`frame`](super::KeyboardConfig::frame), when it has one), except when the new
     /// style fully covers the old one.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of `target`.
     pub fn redraw<D: DrawTarget<Color = C>>(
         &mut self,
         target: &mut D,
