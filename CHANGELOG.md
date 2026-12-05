@@ -16,6 +16,8 @@ the project adheres to [Semantic Versioning](https://semver.org/).
   (frame and font) per state, and `KeyboardConfig::new(bounds, theme)` no longer
   takes fonts. `Keyboard` and `KeyboardConfig` are now generic over `<C, S>` only.
 - An active Shift key uses the `selected` font, like its background.
+- `ConfigError::LabelTooLarge` gives the label size and the largest size that
+  fits: `LabelTooLarge { position, size, max }`, and its message shows both.
 
 ### Removed
 

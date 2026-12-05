@@ -9,7 +9,7 @@ use embedded_graphics::{
 };
 
 use crate::{
-    error::{ConfigError, KeyPosition, size_fits},
+    error::{ConfigError, KeyPosition, max_label_size},
     layout::{KeyAction, KeyEvent, Labels, Layout, Page},
     style::{FontStyle, FrameStyle, KeyStyle, KeyboardTheme},
 };
@@ -397,14 +397,20 @@ where
                         return Err(ConfigError::InvalidPage(position));
                     }
 
-                    let bounds = grid.key_rect(page, row, col);
+                    let max = max_label_size(grid.key_rect(page, row, col), config.key_padding);
+                    let mut size = Size::zero();
                     for shift in [ShiftState::Off, ShiftState::Locked] {
                         let text = label(action, shift, layout, &config.labels, &mut buf);
                         for style in config.theme.styles() {
-                            if !size_fits(style.font.measure(text), bounds, config.key_padding) {
-                                return Err(ConfigError::LabelTooLarge(position));
-                            }
+                            size = size.component_max(style.font.measure(text));
                         }
+                    }
+                    if size.width > max.width || size.height > max.height {
+                        return Err(ConfigError::LabelTooLarge {
+                            position,
+                            size,
+                            max,
+                        });
                     }
                 }
             }
@@ -1102,10 +1108,10 @@ mod tests {
 
         let mut tiny = config(Layout::QWERTY);
         tiny.bounds.size = Size::new(80, 40);
-        assert!(matches!(
-            Keyboard::new(tiny),
-            Err(ConfigError::LabelTooLarge(_))
-        ));
+        let Err(ConfigError::LabelTooLarge { size, max, .. }) = Keyboard::new(tiny) else {
+            panic!("expected LabelTooLarge");
+        };
+        assert!(size.width > max.width || size.height > max.height);
     }
 
     #[test]

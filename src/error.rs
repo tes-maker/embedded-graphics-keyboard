@@ -26,9 +26,16 @@ pub enum ConfigError {
     InvalidPage(KeyPosition),
     /// A key label does not fit inside its key once the key padding is removed.
     ///
-    /// Use a smaller font, shorter [`Labels`](crate::Labels), less spacing or
-    /// larger bounds.
-    LabelTooLarge(KeyPosition),
+    /// Use a font whose glyphs are at most `max` pixels, shorter
+    /// [`Labels`](crate::Labels), less spacing or padding, or larger bounds.
+    LabelTooLarge {
+        /// Key whose label does not fit.
+        position: KeyPosition,
+        /// Size of the label, in pixels, with the largest font of the theme.
+        size: Size,
+        /// Largest label that fits inside this key: its size minus the key padding.
+        max: Size,
+    },
 }
 
 impl fmt::Display for ConfigError {
@@ -40,10 +47,15 @@ impl fmt::Display for ConfigError {
                 "key at page {}, row {}, column {} points to a missing page",
                 p.page, p.row, p.col
             ),
-            Self::LabelTooLarge(p) => write!(
+            Self::LabelTooLarge {
+                position: p,
+                size,
+                max,
+            } => write!(
                 f,
-                "label of the key at page {}, row {}, column {} does not fit inside the key",
-                p.page, p.row, p.col
+                "label of the key at page {}, row {}, column {} is {}x{} px, \
+                 but at most {}x{} px fit inside the key",
+                p.page, p.row, p.col, size.width, size.height, max.width, max.height
             ),
         }
     }
@@ -51,9 +63,11 @@ impl fmt::Display for ConfigError {
 
 impl core::error::Error for ConfigError {}
 
-/// Returns `true` when `text_size` fits inside `bounds` minus `padding` on every side.
-pub(crate) fn size_fits(text_size: Size, bounds: Rectangle, padding: u32) -> bool {
+/// Largest text that fits inside `bounds` minus `padding` on every side.
+pub(crate) fn max_label_size(bounds: Rectangle, padding: u32) -> Size {
     let margin = padding.saturating_mul(2);
-    text_size.width <= bounds.size.width.saturating_sub(margin)
-        && text_size.height <= bounds.size.height.saturating_sub(margin)
+    Size::new(
+        bounds.size.width.saturating_sub(margin),
+        bounds.size.height.saturating_sub(margin),
+    )
 }
