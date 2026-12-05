@@ -1,12 +1,14 @@
 [package]
 name = "embedded-graphics-keyboard"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.85"
 authors = ["tes-maker"]
 description = "no_std on-screen keyboard and text field widgets for embedded-graphics, driven by buttons or touch"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
+repository = "https://github.com/tes-maker/embedded-graphics-keyboard"
+documentation = "https://docs.rs/embedded-graphics-keyboard"
 keywords = ["embedded-graphics", "keyboard", "gui", "no-std", "widget"]
 categories = ["embedded", "no-std", "gui"]
 exclude = ["assets/"]
