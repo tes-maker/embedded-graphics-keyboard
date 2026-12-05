@@ -1,5 +1,11 @@
 # embedded-graphics-keyboard
 
+<p align="left">
+  <a href="https://crates.io/crates/embedded-graphics-keyboard"><img src="https://img.shields.io/crates/v/embedded-graphics-keyboard.svg" alt="crates.io" height="20"></a>
+  <a href="https://docs.rs/embedded-graphics-keyboard"><img src="https://docs.rs/embedded-graphics-keyboard/badge.svg" alt="docs.rs" height="20"></a>
+  <a href="https://github.com/tes-maker/embedded-graphics-keyboard/blob/main/LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg" alt="License" height="20"></a>
+</p>
+
 `no_std` on-screen keyboard and text field widgets for
 [`embedded-graphics`](https://crates.io/crates/embedded-graphics), driven by
 navigation buttons and/or a touch screen.
