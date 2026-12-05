@@ -1,0 +1,28 @@
+[package]
+name = "embedded-graphics-keyboard"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+authors = ["tes-maker"]
+description = "no_std on-screen keyboard and text field widgets for embedded-graphics, driven by buttons or touch"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+keywords = ["embedded-graphics", "keyboard", "gui", "no-std", "widget"]
+categories = ["embedded", "no-std", "gui"]
+exclude = ["assets/"]
+
+[features]
+default = []
+## `FontStyle` implementation for `embedded_graphics_glyphix::GlyphixStyle`.
+glyphix = ["dep:embedded-graphics-glyphix"]
+
+[dependencies]
+embedded-graphics = "0.8.2"
+embedded-graphics-glyphix = { version = "0.6.2", default-features = false, optional = true }
+
+[dev-dependencies]
+embedded-graphics-simulator = "0.8"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
