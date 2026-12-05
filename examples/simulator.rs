@@ -87,8 +87,10 @@ fn main() -> Result<(), core::convert::Infallible> {
     let mut frame = 0u32;
     let mut window = Window::new("embedded-graphics-keyboard", &OutputSettings::default());
 
+    // Cleared once: afterwards the keyboard only redraws the keys that change,
+    // and the filled field frame covers its previous content.
+    display.clear(Rgb565::BLACK)?;
     'running: loop {
-        display.clear(Rgb565::BLACK)?;
         TextField::new(
             field_bounds,
             &text,
@@ -97,7 +99,7 @@ fn main() -> Result<(), core::convert::Infallible> {
         .with_title("Message")
         .with_cursor_visible(done || (frame / 15) % 2 == 0)
         .draw(&mut display)?;
-        keyboard.draw(&mut display)?;
+        keyboard.redraw(&mut display, Rgb565::BLACK)?;
         // The SDL window only exists after the first `update`.
         window.update(&display);
         frame = frame.wrapping_add(1);

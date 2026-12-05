@@ -26,6 +26,10 @@ the project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `TextFieldStyle::height`, the height of a field for its fonts, padding and border.
+- `Keyboard::redraw`: draws only the keys whose look changed since the previous
+  call (typically 2 keys instead of the whole keyboard), and `Keyboard::invalidate`
+  to force a full redraw. `draw` still draws everything.
+- `examples/stm32f767zi`: NUCLEO-F767ZI + ILI9488 (`mipidsi`, Embassy) example.
 
 ### Fixed
 

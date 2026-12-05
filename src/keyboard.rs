@@ -5,7 +5,7 @@ use embedded_graphics::{
     draw_target::DrawTarget,
     geometry::{Dimensions, Point, Size},
     pixelcolor::PixelColor,
-    primitives::Rectangle,
+    primitives::{Primitive, PrimitiveStyle, Rectangle},
 };
 
 use crate::{
@@ -283,9 +283,47 @@ fn label<'b>(
     }
 }
 
+/// Look of a key, picking its [`KeyStyle`] in the theme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum KeyLook {
+    Idle,
+    Selected,
+    Pressed,
+}
+
+/// The input state that decides what the keyboard looks like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Snapshot {
+    page: usize,
+    shift: ShiftState,
+    selected: (usize, usize),
+    pressed: Option<(usize, usize)>,
+}
+
+impl Snapshot {
+    /// `Pressed` if held down, `Selected` if under the cursor or if it is
+    /// Shift while on, `Idle` otherwise.
+    fn look_of(&self, key: &Key) -> KeyLook {
+        let position = (key.row, key.col);
+        if self.pressed == Some(position) {
+            KeyLook::Pressed
+        } else if self.selected == position
+            || (key.action == KeyAction::Shift && self.shift.is_on())
+        {
+            KeyLook::Selected
+        } else {
+            KeyLook::Idle
+        }
+    }
+}
+
 /// Stateful on-screen keyboard driven by navigation buttons and/or touch.
 ///
-/// Implements [`Drawable`]: call `keyboard.draw(&mut display)` every frame.
+/// Two ways to draw it:
+/// - [`Keyboard::redraw`] draws only the keys whose look changed since the
+///   previous call: use it on real displays, where every pixel sent costs time.
+/// - [`Drawable::draw`] draws everything, for a display (or a frame buffer)
+///   cleared every frame.
 #[derive(Debug, Clone)]
 pub struct Keyboard<C, S> {
     config: KeyboardConfig<C, S>,
@@ -294,6 +332,8 @@ pub struct Keyboard<C, S> {
     shift: ShiftState,
     selected: (usize, usize),
     pressed: Option<(usize, usize)>,
+    /// State shown on the display by the last [`Keyboard::redraw`], if still valid.
+    drawn: Option<Snapshot>,
 }
 
 impl<C, S> Keyboard<C, S>
@@ -312,17 +352,20 @@ where
             shift: ShiftState::Off,
             selected: (0, 0),
             pressed: None,
+            drawn: None,
         })
     }
 
     /// Replaces the configuration (bounds, layout, theme…).
     ///
     /// On success the input state is kept, unless the current page no longer
-    /// exists; on error nothing changes.
+    /// exists, and the next [`Keyboard::redraw`] draws everything; on error
+    /// nothing changes.
     pub fn set_config(&mut self, config: KeyboardConfig<C, S>) -> Result<(), ConfigError> {
         self.grid = Self::validate(&config)?;
         let on_action_row = self.on_action_row();
         self.config = config;
+        self.drawn = None;
         if self.page >= self.config.layout.pages.len() {
             self.reset();
         } else {
@@ -370,7 +413,102 @@ where
     }
 }
 
+impl<C, S> Keyboard<C, S>
+where
+    C: PixelColor,
+    S: FontStyle<C>,
+{
+    /// Draws only what changed since the previous call: usually the two keys
+    /// whose selection or press state changed.
+    ///
+    /// Everything is drawn on the first call, after a page or Shift change
+    /// (the labels change), after [`Keyboard::set_config`] and after
+    /// [`Keyboard::invalidate`].
+    ///
+    /// `background` is the color behind the keyboard. Keys are erased with it
+    /// before being drawn again (or with the fill of the
+    /// [`frame`](KeyboardConfig::frame), when it has one), except when the new
+    /// style fully covers the old one.
+    pub fn redraw<D: DrawTarget<Color = C>>(
+        &mut self,
+        target: &mut D,
+        background: C,
+    ) -> Result<(), D::Error> {
+        let now = self.snapshot();
+        let backdrop = self.config.frame.fill_color.unwrap_or(background);
+        match self.drawn {
+            Some(old) if old == now => {}
+            Some(old) if old.page == now.page && old.shift == now.shift => {
+                let candidates = [
+                    Some(old.selected),
+                    Some(now.selected),
+                    old.pressed,
+                    now.pressed,
+                ];
+                for (i, &position) in candidates.iter().enumerate() {
+                    let Some((row, col)) = position else {
+                        continue;
+                    };
+                    if candidates[..i].contains(&position) {
+                        continue;
+                    }
+                    let key = self.key(row, col);
+                    let (before, after) = (old.look_of(&key), now.look_of(&key));
+                    if before == after {
+                        continue;
+                    }
+                    let (before, after) = (self.style(before), self.style(after));
+                    let covers = after.frame.fill_color.is_some()
+                        && after.frame.corner_radius <= before.frame.corner_radius;
+                    if !covers {
+                        key.bounds
+                            .into_styled(PrimitiveStyle::with_fill(backdrop))
+                            .draw(target)?;
+                    }
+                    self.draw_key(target, &key, after)?;
+                }
+            }
+            _ => {
+                if self.config.frame.fill_color.is_none() {
+                    self.config
+                        .bounds
+                        .into_styled(PrimitiveStyle::with_fill(background))
+                        .draw(target)?;
+                }
+                self.draw(target)?;
+            }
+        }
+        self.drawn = Some(now);
+        Ok(())
+    }
+
+    fn draw_key<D: DrawTarget<Color = C>>(
+        &self,
+        target: &mut D,
+        key: &Key,
+        style: &KeyStyle<C, S>,
+    ) -> Result<(), D::Error> {
+        let config = &self.config;
+        let mut buf = [0; 4];
+        let text = label(
+            key.action,
+            self.shift,
+            &config.layout,
+            &config.labels,
+            &mut buf,
+        );
+        style.frame.draw(target, key.bounds)?;
+        style.font.draw_centered(target, text, key.bounds.center())
+    }
+}
+
 impl<C, S> Keyboard<C, S> {
+    /// Makes the next [`Keyboard::redraw`] draw everything, e.g. after the
+    /// display was cleared or drawn over.
+    pub fn invalidate(&mut self) {
+        self.drawn = None;
+    }
+
     /// Current configuration.
     pub const fn config(&self) -> &KeyboardConfig<C, S> {
         &self.config
@@ -473,19 +611,21 @@ impl<C, S> Keyboard<C, S> {
         self.selected = (row, col);
     }
 
-    /// Style of `key`: `pressed` if held down, `selected` if under the cursor
-    /// or if it is Shift while on, `idle` otherwise.
-    fn style_of(&self, key: &Key) -> &KeyStyle<C, S> {
+    fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            page: self.page,
+            shift: self.shift,
+            selected: self.selected,
+            pressed: self.pressed,
+        }
+    }
+
+    fn style(&self, look: KeyLook) -> &KeyStyle<C, S> {
         let theme = &self.config.theme;
-        let position = Some((key.row, key.col));
-        if position == self.pressed {
-            &theme.pressed
-        } else if position == Some(self.selected)
-            || (key.action == KeyAction::Shift && self.shift.is_on())
-        {
-            &theme.selected
-        } else {
-            &theme.idle
+        match look {
+            KeyLook::Idle => &theme.idle,
+            KeyLook::Selected => &theme.selected,
+            KeyLook::Pressed => &theme.pressed,
         }
     }
 
@@ -551,23 +691,10 @@ where
     type Output = ();
 
     fn draw<D: DrawTarget<Color = C>>(&self, target: &mut D) -> Result<(), D::Error> {
-        let config = &self.config;
-        config.frame.draw(target, config.bounds)?;
-
-        let mut buf = [0; 4];
+        self.config.frame.draw(target, self.config.bounds)?;
+        let now = self.snapshot();
         for key in self.keys() {
-            let style = self.style_of(&key);
-            let text = label(
-                key.action,
-                self.shift,
-                &config.layout,
-                &config.labels,
-                &mut buf,
-            );
-            style.frame.draw(target, key.bounds)?;
-            style
-                .font
-                .draw_centered(target, text, key.bounds.center())?;
+            self.draw_key(target, &key, self.style(now.look_of(&key)))?;
         }
         Ok(())
     }
@@ -802,6 +929,147 @@ mod tests {
             kb.handle_touch(space.bounds.center()),
             Some(KeyEvent::Char(' '))
         );
+    }
+
+    /// Frame buffer covering `BOUNDS`, counting the pixels drawn into it.
+    struct Screen {
+        pixels: [[BinaryColor; 410]; 220],
+        drawn: usize,
+        touched: Option<Rectangle>,
+    }
+
+    impl Screen {
+        fn new() -> Self {
+            Self {
+                pixels: [[BinaryColor::Off; 410]; 220],
+                drawn: 0,
+                touched: None,
+            }
+        }
+
+        fn reset_stats(&mut self) {
+            self.drawn = 0;
+            self.touched = None;
+        }
+    }
+
+    impl Dimensions for Screen {
+        fn bounding_box(&self) -> Rectangle {
+            Rectangle::new(Point::zero(), Size::new(410, 220))
+        }
+    }
+
+    impl DrawTarget for Screen {
+        type Color = BinaryColor;
+        type Error = core::convert::Infallible;
+
+        fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+        where
+            I: IntoIterator<Item = embedded_graphics::Pixel<BinaryColor>>,
+        {
+            for embedded_graphics::Pixel(p, color) in pixels {
+                self.pixels[p.y as usize][p.x as usize] = color;
+                self.drawn += 1;
+                let pixel = Rectangle::new(p, Size::new(1, 1));
+                self.touched = Some(match self.touched {
+                    Some(r) => Rectangle::with_corners(
+                        r.top_left.component_min(p),
+                        r.bottom_right().unwrap().component_max(p),
+                    ),
+                    None => pixel,
+                });
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn redraw_matches_a_full_draw() {
+        // Keys mixing fills and corner radii: some changes need erasing first.
+        let font = MonoTextStyle::new(&FONT_6X10, BinaryColor::Off);
+        let rounded = KeyStyle::new(font)
+            .with_fill(BinaryColor::On)
+            .with_corner_radius(8);
+        let rounded = KeyboardConfig::new(
+            BOUNDS,
+            KeyboardTheme {
+                idle: rounded,
+                selected: rounded
+                    .with_corner_radius(0)
+                    .with_fill(BinaryColor::Off)
+                    .with_border(BinaryColor::On, 1)
+                    .with_font(MonoTextStyle::new(&FONT_6X10, BinaryColor::On)),
+                pressed: rounded.with_corner_radius(4),
+            },
+        );
+        for config in [config(Layout::QWERTY), rounded] {
+            check_redraw(Keyboard::new(config).unwrap());
+        }
+    }
+
+    fn check_redraw(mut kb: TestKeyboard) {
+        let mut screen = Screen::new();
+        let shift = kb.key(3, 0).bounds.center();
+        let page = kb.key(3, 1).bounds.center();
+
+        let steps: &[&dyn Fn(&mut TestKeyboard)] = &[
+            &|_| {},
+            &|kb| {
+                kb.handle_button(NavButton::Right);
+            },
+            &|kb| {
+                kb.handle_button(NavButton::Down);
+            },
+            &|kb| {
+                kb.handle_button(NavButton::Validate);
+            },
+            &|kb| kb.release(),
+            &|kb| {
+                kb.handle_touch(shift);
+            },
+            &|kb| kb.release(),
+            &|kb| {
+                kb.handle_button(NavButton::Up);
+            },
+            &|kb| {
+                kb.handle_button(NavButton::Validate);
+            },
+            &|kb| {
+                kb.handle_touch(page);
+            },
+            &|kb| kb.release(),
+            &|kb| {
+                kb.handle_button(NavButton::Left);
+            },
+            &|kb| kb.reset(),
+        ];
+        for (i, step) in steps.iter().enumerate() {
+            step(&mut kb);
+            kb.redraw(&mut screen, BinaryColor::Off).unwrap();
+
+            let mut expected = Screen::new();
+            kb.draw(&mut expected).unwrap();
+            assert!(screen.pixels == expected.pixels, "step {i}");
+        }
+    }
+
+    #[test]
+    fn redraw_only_touches_changed_keys() {
+        let mut kb = keyboard(Layout::QWERTY);
+        let mut screen = Screen::new();
+        kb.redraw(&mut screen, BinaryColor::Off).unwrap();
+        let full = screen.drawn;
+
+        screen.reset_stats();
+        kb.redraw(&mut screen, BinaryColor::Off).unwrap();
+        assert_eq!(screen.drawn, 0);
+
+        let (q, w) = (kb.key(0, 0).bounds, kb.key(0, 1).bounds);
+        kb.handle_button(NavButton::Right);
+        kb.redraw(&mut screen, BinaryColor::Off).unwrap();
+        let both = Rectangle::with_corners(q.top_left, w.bottom_right().unwrap());
+        assert_eq!(screen.touched, Some(both));
+        assert!(screen.drawn * 10 < full);
     }
 
     #[test]

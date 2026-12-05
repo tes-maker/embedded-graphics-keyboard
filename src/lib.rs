@@ -49,6 +49,7 @@
 //!     // Text field with a title, aligned on the keys.
 //!     let field_style = TextFieldStyle::new(white_text, white_text).with_frame(
 //!         FrameStyle::new()
+//!             .with_fill(Rgb565::BLACK)
 //!             .with_border(Rgb565::YELLOW, 2)
 //!             .with_corner_radius(8),
 //!     );
@@ -74,7 +75,8 @@
 //!     TextField::new(field_bounds, &text, &field_style)
 //!         .with_title("Wi-Fi password")
 //!         .draw(display)?;
-//!     keyboard.draw(display)
+//!     // Only the keys that changed since the last call are sent to the display.
+//!     keyboard.redraw(display, Rgb565::BLACK)
 //! }
 //! # fn main() {
 //! #     let mut display = embedded_graphics_simulator::SimulatorDisplay::<Rgb565>::new(Size::new(480, 320));

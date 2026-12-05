@@ -26,6 +26,8 @@ navigation buttons and/or a touch screen.
   fonts behind the `glyphix` feature. Implement `FontStyle` for anything else.
 - **Checked up front**: `Keyboard::new` fails if a label does not fit inside its
   key, instead of drawing garbage.
+- **Partial redraw**: `Keyboard::redraw` only sends the keys that changed
+  (usually two) to the display, which matters on SPI/I2C screens.
 - No allocation, no `unsafe`.
 
 | Digits & symbols | Caps lock, light theme |
@@ -77,6 +79,7 @@ fn run<D: DrawTarget<Color = Rgb565>>(display: &mut D) -> Result<(), D::Error> {
     // Text field with a title, aligned on the keys.
     let field_style = TextFieldStyle::new(white_text, white_text).with_frame(
         FrameStyle::new()
+            .with_fill(Rgb565::BLACK)
             .with_border(Rgb565::YELLOW, 2)
             .with_corner_radius(8),
     );
@@ -102,7 +105,8 @@ fn run<D: DrawTarget<Color = Rgb565>>(display: &mut D) -> Result<(), D::Error> {
     TextField::new(field_bounds, &text, &field_style)
         .with_title("Wi-Fi password")
         .draw(display)?;
-    keyboard.draw(display)
+    // Only the keys that changed since the last call are sent to the display.
+    keyboard.redraw(display, Rgb565::BLACK)
 }
 ```
 
@@ -116,6 +120,10 @@ cargo run --example simulator -- 800 480 # any screen size
 ```
 
 The examples need SDL2 (`libsdl2-dev` on Debian/Ubuntu).
+
+For real hardware, [`examples/stm32f767zi`](examples/stm32f767zi) runs the
+keyboard on a NUCLEO-F767ZI with an ILI9488 SPI display (`mipidsi`, Embassy)
+and five push buttons.
 
 ## Custom layouts
 
